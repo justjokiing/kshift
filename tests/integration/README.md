@@ -98,9 +98,9 @@ real manager.
   verify GUI attributes through a timer separately from a manual run.
 * **Tear the manager down explicitly** (`systemctl --user exit`, then
   terminate the bus). Otherwise `dbus-run-session`-style wrappers hang.
-* **Timer units currently form an ordering cycle** (`After=` other themes'
-  services on the timer). `systemd-analyze verify` catches it; the verify test
-  is marked `xfail` until that is fixed separately.
+* **Timers carry no cross-theme ordering.** A timer is implicitly ordered
+  before the service it activates, and the catch-up recheck makes peer ordering
+  unnecessary; adding `After=` peers creates an ordering cycle.
 
 ## Known gaps
 
@@ -108,7 +108,6 @@ The additions this harness does not cover yet live in [`BACKLOG.md`](BACKLOG.md)
 each with the test that would prove it and the change that has to land first.
 Short version:
 
-* ordering cycle in the generated timers (production fix; strict `xfail` today)
 * log rotation, DST policy, mixed calendar/daytime configs (decisions first)
 * failure injection, command quoting, concurrent runs, coverage (later passes)
 * Tier 2 on a self-hosted runner (`KSHIFT_SYSTEMD_RUNNER`)
