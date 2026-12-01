@@ -109,6 +109,60 @@ def test_parse_theme_logs_strips_timestamp_whitespace(tmp_path, monkeypatch,
     assert main_module.parse_theme_logs(log_file) == ("night", when)
 
 
+def test_parse_theme_logs_reads_the_rotated_backup(tmp_path, monkeypatch,
+                                                   main_module):
+    monkeypatch.setattr(main_module, "c",
+                        SimpleNamespace(themes={"night": object()}))
+    when = datetime(2026, 11, 5, 18, 22, 57)
+    log_file = tmp_path / "kshift.log"
+
+    (tmp_path / "kshift.log.1").write_text(_theme_log_line("night", when))
+    log_file.write_text(
+        '2026-11-06 09:00:00 - INFO - {"event": "timers_written", '
+        '"themes": ["night"]}\n')
+
+    assert main_module.parse_theme_logs(log_file) == ("night", when)
+
+
+def test_parse_theme_logs_prefers_the_current_file(tmp_path, monkeypatch,
+                                                   main_module):
+    monkeypatch.setattr(
+        main_module, "c",
+        SimpleNamespace(themes={
+            "day": object(),
+            "night": object()
+        }))
+    current = tmp_path / "kshift.log"
+    older = datetime(2026, 11, 5, 8, 0)
+    newer = datetime(2026, 11, 5, 20, 0)
+
+    (tmp_path / "kshift.log.1").write_text(_theme_log_line("night", older))
+    current.write_text(_theme_log_line("day", newer))
+
+    assert main_module.parse_theme_logs(current) == ("day", newer)
+
+
+def test_parse_theme_logs_falls_back_after_a_truncated_line(
+        tmp_path, monkeypatch, main_module):
+    monkeypatch.setattr(main_module, "c",
+                        SimpleNamespace(themes={"night": object()}))
+    when = datetime(2026, 11, 5, 18, 22, 57)
+    current = tmp_path / "kshift.log"
+
+    (tmp_path / "kshift.log.1").write_text(_theme_log_line("night", when))
+    current.write_text('2026-11-06 09:00:00 - INFO - {"event": "theme_')
+
+    assert main_module.parse_theme_logs(current) == ("night", when)
+
+
+def test_parse_theme_logs_returns_none_without_a_log(tmp_path, monkeypatch,
+                                                     main_module):
+    monkeypatch.setattr(main_module, "c",
+                        SimpleNamespace(themes={"night": object()}))
+
+    assert main_module.parse_theme_logs(tmp_path / "kshift.log") is None
+
+
 def test_calendar_expression_services_keep_named_theme(main_module, tmp_path,
                                                        monkeypatch):
     systemd_dir = tmp_path / "systemd"
