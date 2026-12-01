@@ -12,6 +12,7 @@ from logging.handlers import RotatingFileHandler
 import json
 
 from importlib.resources import files
+from pathlib import Path
 
 from kshift.conf import load_config
 
@@ -63,16 +64,12 @@ def log_timer_write(themes):
     logging.info(json.dumps(log_data))
 
 
-def parse_theme_logs(log_file, reference_time=None):
-    """
-    Parse the log file to determine the last activated theme.
-    """
+def _parse_log_file(path):
+    """Return the last systemd theme change in one log file, or None."""
+    if not path.exists():
+        return None
 
-    last_theme = None
-    reference_time = reference_time or datetime.now()
-
-    with open(log_file, "r") as f:
-        # for line in f:
+    with open(path, "r") as f:
         for line in reversed(f.readlines()):
             try:
                 # Extract JSON from log message
@@ -91,7 +88,25 @@ def parse_theme_logs(log_file, reference_time=None):
                 # Skip lines that aren't properly formatted
                 continue
 
-    return last_theme
+    return None
+
+
+def parse_theme_logs(log_file):
+    """Parse the last systemd theme change, including the rotated backup.
+
+    The rotating handler keeps one backup, so an event written shortly before
+    a rotation lives in ``<log>.1``. The current file always wins; the backup
+    is only consulted when it has no matching entry.
+    """
+    log_file = Path(log_file)
+    backup = log_file.parent / f"{log_file.name}.1"
+
+    for path in (log_file, backup):
+        parsed = _parse_log_file(path)
+        if parsed is not None:
+            return parsed
+
+    return None
 
 
 def _select_current_theme(themes, reference_time=None, last_log_theme=None):
