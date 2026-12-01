@@ -145,9 +145,24 @@ def test_second_run_does_not_rewrite_units(sandbox):
     assert mutations == []
 
 
-@pytest.mark.xfail(
-    reason="pre-existing After= ordering cycle between generated timers",
-    strict=True)
+def test_legacy_timer_ordering_is_rewritten(sandbox):
+    sandbox.write_config(sandbox.themes(sandbox.past(2), sandbox.past(1)))
+    assert sandbox.run("theme").returncode == 0
+
+    timer = sandbox.units / "kshift-day.timer"
+    content = timer.read_text()
+    assert "After=" not in content
+
+    # Reproduce a unit written by an older release, which ordered the timer
+    # after the other theme's service. The next run must rewrite it.
+    timer.write_text(
+        content.replace("[Unit]\n", "[Unit]\nAfter=kshift-night.service\n", 1))
+    assert "After=" in timer.read_text()
+
+    assert sandbox.run("theme").returncode == 0
+    assert "After=" not in timer.read_text()
+
+
 def test_generated_units_pass_verify(sandbox):
     if shutil.which("systemd-analyze") is None:
         pytest.skip("systemd-analyze is not installed")

@@ -4,7 +4,6 @@ import click
 
 from datetime import datetime, timedelta
 from os import system, makedirs, getenv
-from re import search
 import subprocess
 from shutil import which
 
@@ -182,11 +181,6 @@ def write_systemd():
     # Write timer if they have 'time' option
     for (name, conf) in c.themes.items():
 
-        theme_service_str = " ".join([
-            f'kshift-{x[0]}.service' for x in c.themes.items()
-            if x[0] is not name
-        ])
-
         # Convert any datetime objects to simple HH:MM
         # Datetime objects were originally in HH:MM or sunset/sunrise
         # If it is a string, it was a verified OnCalendar time
@@ -197,34 +191,33 @@ def write_systemd():
 
             theme_times.append(t)
 
-        # Extract old timer times to check if the timer needs to be updated
         timer_path = (c.systemd_loc / f"kshift-{name}.timer")
-        timer_times = []
 
-        timer_changed = False
-        if timer_path.exists():
+        calendar_times = ""
+        for t in theme_times:
+            calendar_times += f'OnCalendar={t}\n'
 
-            for line in open(timer_path, "r"):
-                r = search("OnCalendar=(.*)\n", line)
-                if r:
-                    timer_times.append(r.group(1))
-
-            timer_changed = timer_times != theme_times
-
-        if not timer_path.exists() or timer_changed:
-
-            calendar_times = ""
-            for t in theme_times:
-                calendar_times += f'OnCalendar={t}\n'
-
-            # Cannot have timer with no timer action
-            if calendar_times:
-                subs = {
-                    "description": f'kshift timer for theme {name}',
-                    "unit_options": f'After={theme_service_str}',
-                    "timer_action": f'{calendar_times}\nPersistent=true'
-                }
-                write_timer(timer_path, subs)
+        # Cannot have timer with no timer action
+        if calendar_times:
+            # No cross-theme ordering: a timer already runs before the
+            # service it activates, and the catch-up recheck makes ordering
+            # peers unnecessary. An After= line here forms an ordering cycle
+            # (systemd-analyze verify reports it).
+            timer_content = Template(
+                open(c.config_loc_base / "templates/template.timer").read()
+            ).substitute({
+                "description": f'kshift timer for theme {name}',
+                # Keep the key for templates installed by older
+                # releases; substituting an empty value removes the
+                # stale After= line from those units.
+                "unit_options": "",
+                "timer_action": f'{calendar_times}\nPersistent=true'
+            })
+            # Compare rendered content, not just OnCalendar lines, so an
+            # existing install is rewritten when the template changes.
+            if not timer_path.exists() or timer_path.read_text(
+            ) != timer_content:
+                timer_path.write_text(timer_content)
                 written_timers.append(name)
                 units_changed = True
 

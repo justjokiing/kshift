@@ -42,6 +42,20 @@ def test_catch_up_converges_on_current_theme(sandbox, private_manager):
         assert private_manager.show(unit)["Result"] == "success"
 
 
+def test_units_restart_in_one_transaction(sandbox, private_manager):
+    _install(sandbox, private_manager)
+
+    # Timers alone start even with the old After= line; including the services
+    # in the same transaction is what exposed the ordering cycle.
+    result = private_manager.systemctl("restart", "kshift-day.timer",
+                                       "kshift-night.timer",
+                                       "kshift-day.service",
+                                       "kshift-night.service")
+    assert result.returncode == 0, result.stderr
+    private_manager.wait_services(
+        ["kshift-day.service", "kshift-night.service"])
+
+
 def test_removed_timer_unloads_from_manager(sandbox, private_manager):
     _install(sandbox, private_manager)
     assert private_manager.show("kshift-day.timer")["LoadState"] == "loaded"
