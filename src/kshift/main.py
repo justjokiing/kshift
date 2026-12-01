@@ -95,7 +95,14 @@ def parse_theme_logs(log_file, reference_time=None):
 
 
 def _select_current_theme(themes, reference_time=None, last_log_theme=None):
-    """Return the theme whose most recent daily activation has occurred."""
+    """Return the theme whose most recent daily activation has occurred.
+
+    Occurrences are compared as wall-clock minutes in local time. A DST
+    transition therefore does not shift the decision: after a spring-forward
+    jump a 02:30 schedule counts as past at 03:00 even though it did not occur
+    that day, and the repeated fall-back hour is treated as one wall-clock
+    hour.
+    """
     now = reference_time or datetime.now()
     now_minute = now.replace(second=0, microsecond=0)
     candidates = []

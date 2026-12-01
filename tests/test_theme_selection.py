@@ -113,6 +113,33 @@ def test_stale_log_does_not_override_a_later_schedule(main_module):
     assert selected == "night"
 
 
+def test_selector_uses_wall_clock_across_spring_forward(main_module):
+    # 02:30 does not exist locally on 2026-03-08 (US spring forward). The
+    # documented policy is wall clock: 02:30 counts as past once the clock
+    # reads 03:00, and 03:30 takes over when it arrives.
+    themes = {"gap": _conf([(2, 30)]), "after": _conf([(3, 30)])}
+
+    assert main_module._select_current_theme(themes,
+                                             datetime(2026, 3, 8, 3,
+                                                      0)) == "gap"
+    assert main_module._select_current_theme(themes,
+                                             datetime(2026, 3, 8, 3,
+                                                      30)) == "after"
+
+
+def test_selector_uses_wall_clock_across_fall_back(main_module):
+    # 01:30 occurs twice on 2026-11-01 (US fall back). The selector compares
+    # wall-clock minutes and makes the same decision in both repetitions.
+    themes = {"early": _conf([(1, 15)]), "late": _conf([(1, 45)])}
+
+    assert main_module._select_current_theme(themes,
+                                             datetime(2026, 11, 1, 1,
+                                                      30)) == "early"
+    assert main_module._select_current_theme(themes,
+                                             datetime(2026, 11, 1, 1,
+                                                      50)) == "late"
+
+
 @pytest.mark.parametrize(("times", "expected"), [
     ([], True),
     ([datetime(2000, 1, 1, 8, 0)], True),
