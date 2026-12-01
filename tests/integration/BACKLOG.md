@@ -10,44 +10,21 @@ fails against the old behaviour, and passes against the new one.
 
 ## Completed
 
-- **Remove the cross-theme `After=` from the timer template** — timers no longer
-  order themselves after other themes' services, existing units are rewritten
-  on the next run, and `test_generated_units_pass_verify` is no longer an
-  `xfail`. Tier 2 asserts that timers and services can restart in one
+- **Remove the cross-theme `After=` from the timer template** (#33) — timers no
+  longer order themselves after other themes' services, existing units are
+  rewritten on the next run, and `test_generated_units_pass_verify` is no
+  longer an `xfail`. Tier 2 asserts that timers and services can restart in one
   transaction.
+- **Read the rotated log backup** (#34) — `parse_theme_logs()` falls back to
+  `kshift.log.1` when the current file has no matching event, prefers the
+  current file, and returns `None` for missing logs.
+- **Pin the wall-clock DST policy** (#35) — `_select_current_theme` documents
+  that comparisons are local wall-clock minutes, with tests for the
+  spring-forward gap and the repeated fall-back hour.
 
-## Priority 1 — product decisions required
+## Priority 1 — product decision required
 
-### 1. Decide what the log parser does after rotation
-
-- **Problem**: `parse_theme_logs()` reads only the current `kshift.log`. The
-  rotating handler keeps one backup, so an event that rotated into
-  `kshift.log.1` between the timer catch-up and the recheck is invisible and
-  the selector silently loses the "last applied" hint. Rotation is also not
-  safe with several kshift processes writing at once.
-- **Decision**: either read `kshift.log.1` as a fallback when the current file
-  has no matching event, or replace the log-as-state with a small atomic state
-  file (`last-theme` written via a temp file and rename). The latter also fixes
-  the multi-process rotation hazard; the former is a smaller change.
-- **Test**: rotate with a small `RotatingFileHandler`, write only the backup,
-  and assert the chosen behaviour. Add a truncated-final-line case either way.
-- **Done when**: the behaviour is explicit and tested, not accidental.
-
-### 2. Pick a DST policy for the selector
-
-- **Problem**: `_select_current_theme` compares wall-clock minutes for "today"
-  and "yesterday". A DST transition moves real elapsed time by an hour, so the
-  previous day's occurrence can look an hour early or late. systemd handles the
-  nonexistent/repeated hour for `OnCalendar`, but the selector is naive.
-- **Decision**: wall-clock is almost certainly right for theme switching
-  ("20:00 means evening"), so this is mostly a documented policy plus tests.
-  If real elapsed time is intended instead, compare `zoneinfo`-aware datetimes.
-- **Test**: pass an explicit `reference_time` across a spring-forward and a
-  fall-back boundary (the selector already accepts one) and assert the chosen
-  behaviour. No `libfaketime` needed.
-- **Done when**: the policy is in the docstring and covered by two tests.
-
-### 3. Support, or explicitly reject, mixed calendar/daytime configs
+### 1. Support, or explicitly reject, mixed calendar/daytime configs
 
 - **Problem**: `_daily_schedules()` returns `False` when any timed theme uses a
   calendar expression or a mix of calendar and `datetime` entries. That keeps
@@ -63,7 +40,7 @@ fails against the old behaviour, and passes against the new one.
 
 ## Priority 2 — robustness and failure behaviour
 
-### 4. Failure injection
+### 2. Failure injection
 
 - **Problem**: missing/corrupt templates, an unwritable `XDG_DATA_HOME`, and
   invalid YAML are untested. They likely surface as tracebacks or leave a
@@ -75,7 +52,7 @@ fails against the old behaviour, and passes against the new one.
 - **Done when**: failures are user-visible and the unit set is either old or
   new, never mixed.
 
-### 5. Command quoting and shell injection
+### 3. Command quoting and shell injection
 
 - **Problem**: theme `command` values run through `os.system` (a shell), while
   the generated unit uses `ExecStart=$command`, which systemd parses without a
@@ -86,7 +63,7 @@ fails against the old behaviour, and passes against the new one.
 - **Done when**: commands are executed the same way in both paths, ideally
   without a shell, and the test proves it.
 
-### 6. Concurrent activations
+### 4. Concurrent activations
 
 - **Problem**: two `kshift theme` runs at once are the neighbourhood of the
   original race. Today there is no defined end state; unit writes and log
@@ -96,7 +73,7 @@ fails against the old behaviour, and passes against the new one.
   whether a lock file is needed.
 - **Done when**: the expected outcome is documented and enforced.
 
-### 7. Coverage reporting
+### 5. Coverage reporting
 
 - **Problem**: no measurement of which branches are exercised, especially in
   `write_systemd()`.
@@ -107,26 +84,26 @@ fails against the old behaviour, and passes against the new one.
 
 ## Priority 3 — suite economics
 
-### 8. Share the shim writer
+### 6. Share the shim writer
 
 `tests/conftest.py` and `tests/integration/conftest.py` both write
 `plasma-apply-*` shims (~20 duplicated lines). Extract one helper once the
 layout settles.
 
-### 9. Reduce mock/Tier 1 overlap
+### 7. Reduce mock/Tier 1 overlap
 
 `tests/test_theme_recovery.py` and `tests/integration/test_cli_recovery.py`
 assert some of the same wiring. Keep the fast unit tests for logic and leave
 subprocess/log/unit rendering to Tier 1, so a failure points at one layer.
 
-### 10. Mark and split slow tests
+### 8. Mark and split slow tests
 
 Tier 2 is ~35 s because the startup service is `OnStartupSec=5`. Add a `slow`
 marker, keep it out of the default run, and let a separate job own it. Do not
 make it required until it runs on a runner that can actually provide a user
-manager (see #11).
+manager (see #9).
 
-### 11. Turn Tier 2 on
+### 9. Turn Tier 2 on
 
 Register a self-hosted runner (a Plasma workstation is ideal), set the
 repository variable `KSHIFT_SYSTEMD_RUNNER`, and let the nightly job run with

@@ -108,6 +108,6 @@ The additions this harness does not cover yet live in [`BACKLOG.md`](BACKLOG.md)
 each with the test that would prove it and the change that has to land first.
 Short version:
 
-* log rotation, DST policy, mixed calendar/daytime configs (decisions first)
+* mixed calendar/daytime configs (decision first)
 * failure injection, command quoting, concurrent runs, coverage (later passes)
 * Tier 2 on a self-hosted runner (`KSHIFT_SYSTEMD_RUNNER`)
